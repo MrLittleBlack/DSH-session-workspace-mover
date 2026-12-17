@@ -21,6 +21,7 @@
 
 - DSH 的工作区归属由会话头中不可改写的 `cwd` 决定，所以迁移会创建一个包含完整事件历史的新会话，会话 ID 会改变。
 - 原对话会被归档；如果它原本属于某个工作区，会保留在该工作区的归档列表中；如果原本未分组，则留在未分组归档中。已经归档的原对话仍保持归档。
+- 如果原对话在迁移前已经归档，新对话也会保持归档状态，可以在目标工作区的归档列表中找到。
 - 标题、模型选择、已生成的内容、工具调用、附件引用等都保存在会话日志里，会随完整历史一起复制。
 - 正在运行的会话会被拒绝，避免复制到不完整的历史。后台作业、运行中的子代理和定时任务也会被视为活动工作。
 - 目标工作区的目录必须存在。迁移失败时不会故意删除原对话；如果新副本已经创建但原对话无法归档，新副本会被隐藏归档。
@@ -99,7 +100,7 @@ After installation or update, refresh the DSH page as prompted to see **Move to 
 3. Choose the target workspace, then click **Move**.
 4. Click **Open conversation** after the move to open the new conversation.
 
-Workspace membership follows the immutable `cwd` in the Session header, so a move creates a new Session containing the complete event history. The Session ID changes. The original is archived; if it was in a Workspace, it stays in that Workspace's archived list, and if it was ungrouped, it stays in the ungrouped archive. Active conversations, including running subagents, background jobs, and scheduled tasks, are refused. Subagent and side conversations cannot be moved.
+Workspace membership follows the immutable `cwd` in the Session header, so a move creates a new Session containing the complete event history. The Session ID changes. The original is archived; if it was in a Workspace, it stays in that Workspace's archived list, and if it was ungrouped, it stays in the ungrouped archive. If the original was already archived before the move, the new conversation is archived too and appears in the target Workspace's archived list. Active conversations, including running subagents, background jobs, and scheduled tasks, are refused. Subagent and side conversations cannot be moved.
 
 The v4 session format requires current-generation DeepSeek log delivery markers to name the Session itself. The move rewrites `session-log-deepseek/delivery-accepted` event IDs to the new Session ID and converts inherited `session/end-seed` markers to ordinary ones so the new Session is readable.
 

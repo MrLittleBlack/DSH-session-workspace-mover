@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
       dialogSuccessTitle: '迁移完成',
       dialogSuccessBody: '已迁移到「{title}」。',
       dialogSuccessHint: '原对话已归档；如果它原本属于某个工作区，会保留在该工作区的归档列表中。新对话使用新的会话 ID。',
+      dialogSuccessHintArchived: '原对话已归档；如果它原本属于某个工作区，会保留在该工作区的归档列表中。新对话也已归档，可在目标工作区的归档列表中找到。新对话使用新的会话 ID。',
       dialogOpen: '打开新对话',
       dialogDone: '完成',
       dialogWarning: '迁移已完成，但有附加提示，请检查原对话的归档位置。',
@@ -140,6 +141,7 @@ window.__ModuleLoader__.load({
       dialogSuccessTitle: 'Moved',
       dialogSuccessBody: 'Moved to “{title}”.',
       dialogSuccessHint: 'The original is archived; if it was in a workspace, it stays in that workspace’s archived list. The new conversation uses a new session ID.',
+      dialogSuccessHintArchived: 'The original is archived; if it was in a workspace, it stays in that workspace’s archived list. The new conversation is also archived and can be found in the target workspace’s archived list. The new conversation uses a new session ID.',
       dialogOpen: 'Open conversation',
       dialogDone: 'Done',
       dialogWarning: 'The move completed with an additional notice; check the original conversation’s archive location.',
@@ -1225,7 +1227,9 @@ window.__ModuleLoader__.load({
         h('span', { className: 'dsm-success-icon' }, successIcon()),
         h('div', { className: 'dsm-success-body' },
           h('p', { id: 'dsm-success-text', className: 'dsm-success-text' }, t('dialogSuccessBody', { title: result.workspaceTitle })),
-          h('p', { className: 'dsm-hint' }, t('dialogSuccessHint')),
+          h('p', {
+            className: 'dsm-hint',
+          }, t(result.targetArchived ? 'dialogSuccessHintArchived' : 'dialogSuccessHint')),
           result.warning ? h('p', { className: 'dsm-warning' }, t('dialogWarning')) : null,
           result.refreshFailed ? h('p', { className: 'dsm-warning' }, t('dialogRefreshFailed')) : null,
           openError !== null ? h('div', { className: 'dsm-error', role: 'alert' }, openError) : null))
@@ -1354,7 +1358,8 @@ window.__ModuleLoader__.load({
         if (result === null) {
           statusText = t('dialogSuccessTitle')
         } else {
-          statusText = t('dialogSuccessBody', { title: result.workspaceTitle }) + ' ' + t('dialogSuccessHint')
+        statusText = t('dialogSuccessBody', { title: result.workspaceTitle }) + ' '
+          + t(result.targetArchived ? 'dialogSuccessHintArchived' : 'dialogSuccessHint')
           if (result.warning) statusText += ' ' + t('dialogWarning')
           if (result.refreshFailed) statusText += ' ' + t('dialogRefreshFailed')
         }

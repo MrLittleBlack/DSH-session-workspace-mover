@@ -492,6 +492,14 @@ export function apply(ctx) {
         throw error
       }
       const wasArchived = ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
+      if (wasArchived) {
+        try {
+          await ctx.workspaceRegistry.archiveSession(newId)
+        } catch (error) {
+          await hideCopy(newId, target)
+          throw error
+        }
+      }
       if (!wasArchived) {
         try {
           await ctx.workspaceRegistry.archiveSession(sessionId)
@@ -508,6 +516,7 @@ export function apply(ctx) {
         previousWorkspaceId: current?.id ?? null,
         previousWorkspaceTitle: current?.title ?? null,
         archivedSource: true,
+        targetArchived: wasArchived,
         warning: null,
       }
     } finally {
@@ -1223,7 +1232,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register({
     name: TOOL_NAME,
-    description: 'Move an idle conversation (Session) into another Workspace. Creates a new Session with the source conversation’s complete history in the target Workspace and archives the source. A source that was grouped stays in its previous Workspace’s archived list. Do not call this on the current conversation; it must be idle. Subagent and side conversations are not supported.',
+    description: 'Move an idle conversation (Session) into another Workspace. Creates a new Session with the source conversation’s complete history in the target Workspace and archives the source. A source that was grouped stays in its previous Workspace’s archived list. If the source was already archived before the move, the new copy is archived too. Do not call this on the current conversation; it must be idle. Subagent and side conversations are not supported.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1283,6 +1292,7 @@ export function apply(ctx) {
         workspace_title: value.workspaceTitle,
         previous_workspace_id: value.previousWorkspaceId ?? '',
         archived_source: value.archivedSource,
+        archived_target: value.targetArchived,
         warning: value.warning ?? '',
       }
     },
