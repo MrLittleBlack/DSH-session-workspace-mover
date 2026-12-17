@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Conversation workspace tools",
+    "description": "Adds “Move to workspace…” and “Delete permanently…” to every conversation menu. Moving copies the complete history into the chosen workspace, archives the original, and offers to open the new conversation (new session ID). Deleting removes the local session log, projection cache, schedule/workspace references, unreferenced attachments, and session-named backups; active work is stopped first. Files created in workspaces, other child or forked conversations, and already-uploaded logs are not deleted. Subagent and side conversations cannot be moved."
+  }
+}

@@ -1,0 +1,15 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M5.5 12.4c0-1.16.94-2.1 2.1-2.1h5.2c.64 0 1.25.29 1.65.79l1.22 1.51h7.83c1.16 0 2.1.94 2.1 2.1v8.4c0 1.16-.94 2.1-2.1 2.1h-15.9c-1.16 0-2.1-.94-2.1-2.1V12.4Z" fill="url(#session-workspace-mover-source)"/>
+  <path d="M14.5 15.2c0-1.16.94-2.1 2.1-2.1h4.1c.64 0 1.25.29 1.65.79l1.22 1.51h5.03c1.16 0 2.1.94 2.1 2.1v8.4c0 1.16-.94 2.1-2.1 2.1h-12.2c-1.16 0-2.1-.94-2.1-2.1v-10.7Z" fill="url(#session-workspace-mover-target)"/>
+  <path d="M19.4 21.25h6.2m0 0-2.3-2.3m2.3 2.3-2.3 2.3" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="session-workspace-mover-source" x1="5.5" y1="10.3" x2="25.6" y2="25.8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8AC6FF"/>
+      <stop offset="1" stop-color="#5573E8"/>
+    </linearGradient>
+    <linearGradient id="session-workspace-mover-target" x1="14.5" y1="13.1" x2="30.6" y2="28.6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5DE0BA"/>
+      <stop offset="1" stop-color="#3296B8"/>
+    </linearGradient>
+  </defs>
+</svg>

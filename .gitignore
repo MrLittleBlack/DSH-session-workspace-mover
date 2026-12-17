@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Logs and local test output
+*.log
+*.tmp
+_test*
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment / local secrets
+.env
+.env.*
+
+# Local maintenance report; contains this machine's paths and real user session IDs.
+# It is intentionally kept out of the public repository.
+HANDOFF.md

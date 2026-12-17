@@ -1,0 +1,47 @@
+{
+  "name": "@local/session-workspace-mover",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Move conversations between workspaces and permanently delete conversations from the sidebar.",
+  "license": "MIT",
+  "author": "MrLittleBlack",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrLittleBlack/DSH-session-workspace-mover.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MrLittleBlack/DSH-session-workspace-mover/issues"
+  },
+  "homepage": "https://github.com/MrLittleBlack/DSH-session-workspace-mover#readme",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  }
+}
