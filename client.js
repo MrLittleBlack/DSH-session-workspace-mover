@@ -90,6 +90,34 @@ window.__ModuleLoader__.load({
       errorCurrentSession: '当前对话不能通过这个工具删除自己；请使用侧边栏的永久删除操作。',
       errorDeleteUnknown: '删除失败，请重试。如果问题持续存在，请查看应用日志。',
       errorCopyValidationFailed: '新对话未能通过读取校验，迁移已取消，原对话未改动。',
+      cleanupFooter: '清理空对话',
+      cleanupTitle: '清理空对话',
+      cleanupDescription: '只列出满足这些条件的对话：你只发了一条消息后手动中止；没有完成的 AI 回复；没有工具调用；没有后续消息或运行中的任务。当前打开的对话不会列出，从其他对话复制或继承的对话也不会列出。',
+      cleanupLoading: '正在扫描对话…',
+      cleanupEmpty: '没有符合条件的空对话。',
+      cleanupWarning: '删除后会像“永久删除”一样清理会话日志、缓存、附件引用等，无法恢复。如果某个对话在停止前已经显示了部分 AI 回复，那部分回复也会一并删除；列表中的“AI 已部分回复”标签会标出这类对话。',
+      cleanupSelectAll: '全选',
+      cleanupClearAll: '取消全选',
+      cleanupSelected: '已选择 {count} 个',
+      cleanupDelete: '删除选中的 {count} 个对话',
+      cleanupAcknowledge: '我已确认这些对话不再需要，删除后不可恢复。',
+      cleanupDeleting: '正在删除 {done}/{total}…',
+      cleanupSuccessTitle: '清理完成',
+      cleanupSuccessBody: '已删除 {deleted} 个对话。',
+      cleanupFailed: '有 {failed} 个对话删除失败：',
+      cleanupRefreshFailed: '侧边栏列表刷新失败；列表可能仍显示已删除的对话。',
+      cleanupSkipped: '有 {count} 个对话无法读取，已跳过。',
+      cleanupArchived: '已归档',
+      cleanupPinned: '已固定',
+      cleanupPartialReply: 'AI 已部分回复',
+      errorCleanupUnknown: '扫描对话失败，请重试。如果问题持续存在，请查看应用日志。',
+      cleanupFound: '找到 {count} 个符合条件的对话。',
+      cleanupPartialWarning: '部分已删除对话的关联数据未能完全清理：',
+      cleanupPartialTitle: '部分完成',
+      cleanupFailedTitle: '清理未完成',
+      cleanupRescan: '重新扫描',
+      errorCleanupCurrent: '当前打开的对话不能通过清理空对话删除。',
+      errorCleanupChanged: '这个对话在扫描后发生了变化（不再符合空对话条件，或开始运行）；本次没有删除它。',
     }
 
     const EN = {
@@ -173,6 +201,34 @@ window.__ModuleLoader__.load({
       errorCurrentSession: 'The current conversation cannot delete itself through this tool; use the permanent delete action in the sidebar.',
       errorDeleteUnknown: 'Delete failed. Try again; if it keeps happening, check the application log.',
       errorCopyValidationFailed: 'The new conversation failed validation, so the move was cancelled and the original was left unchanged.',
+      cleanupFooter: 'Clean up empty chats',
+      cleanupTitle: 'Clean up empty chats',
+      cleanupDescription: 'Lists conversations that meet all of these conditions: you sent one message and stopped it manually; there is no completed AI reply; there are no tool calls; and there are no later messages or running tasks. The currently open conversation is not listed, and conversations copied or inherited from another conversation are not listed.',
+      cleanupLoading: 'Scanning conversations…',
+      cleanupEmpty: 'No matching empty chats.',
+      cleanupWarning: 'Deleting runs the same permanent cleanup as the Delete action (session log, caches, attachment references, and more) and cannot be undone. If a conversation had already shown part of an AI reply before it was stopped, that partial reply is also deleted; rows marked “Partial AI reply” identify these conversations.',
+      cleanupSelectAll: 'Select all',
+      cleanupClearAll: 'Clear selection',
+      cleanupSelected: 'Selected: {count}',
+      cleanupDelete: 'Delete selected ({count})',
+      cleanupAcknowledge: 'I confirm these conversations are no longer needed and deleting them cannot be undone.',
+      cleanupDeleting: 'Deleting {done}/{total}…',
+      cleanupSuccessTitle: 'Cleanup complete',
+      cleanupSuccessBody: 'Deleted conversations: {deleted}.',
+      cleanupFailed: 'Failed deletions: {failed}',
+      cleanupRefreshFailed: 'The sidebar refresh failed; deleted conversations may still be visible.',
+      cleanupSkipped: 'Unreadable conversations skipped: {count}',
+      cleanupArchived: 'Archived',
+      cleanupPinned: 'Pinned',
+      cleanupPartialReply: 'Partial AI reply',
+      errorCleanupUnknown: 'Could not scan conversations. Try again; if it keeps happening, check the application log.',
+      cleanupFound: 'Matching conversations: {count}',
+      cleanupPartialWarning: 'Some associated data from deleted conversations could not be fully cleaned up:',
+      cleanupPartialTitle: 'Partially completed',
+      cleanupFailedTitle: 'Cleanup incomplete',
+      cleanupRescan: 'Scan again',
+      errorCleanupCurrent: 'The currently open conversation cannot be deleted by cleanup.',
+      errorCleanupChanged: 'This conversation changed after the scan (it no longer matches the cleanup criteria or has started running), so it was not deleted.',
     }
 
     const ERROR_KEYS = {
@@ -194,6 +250,8 @@ window.__ModuleLoader__.load({
       session_file_delete_failed: 'errorSessionFileDeleteFailed',
       current_session: 'errorCurrentSession',
       copy_validation_failed: 'errorCopyValidationFailed',
+      cleanup_current: 'errorCleanupCurrent',
+      cleanup_changed: 'errorCleanupChanged',
     }
 
     const ACTIVITY_KEYS = {
@@ -225,6 +283,7 @@ window.__ModuleLoader__.load({
     }
     const openMover = (sessionId, displayTitle) => {
       closeDelete()
+      closeCleanup()
       requestSerial += 1
       update({ sessionId, displayTitle: displayTitle || '', nonce: requestSerial })
     }
@@ -244,10 +303,31 @@ window.__ModuleLoader__.load({
     }
     const openDelete = (sessionId, displayTitle) => {
       closeMover()
+      closeCleanup()
       deleteSerial += 1
       updateDelete({ sessionId, displayTitle: displayTitle || '', nonce: deleteSerial })
     }
     const closeDelete = () => { updateDelete(null) }
+
+    let cleanupSnapshot = null
+    let cleanupSerial = 0
+    const cleanupListeners = new Set()
+    const subscribeCleanup = (listener) => {
+      cleanupListeners.add(listener)
+      return () => { cleanupListeners.delete(listener) }
+    }
+    const getCleanupSnapshot = () => cleanupSnapshot
+    const updateCleanup = (next) => {
+      cleanupSnapshot = next
+      for (const listener of [...cleanupListeners]) listener()
+    }
+    const openCleanup = () => {
+      closeMover()
+      closeDelete()
+      cleanupSerial += 1
+      updateCleanup({ nonce: cleanupSerial })
+    }
+    const closeCleanup = () => { updateCleanup(null) }
 
     const STYLE = `
 .dsm-menu-item {
@@ -480,6 +560,142 @@ window.__ModuleLoader__.load({
   margin: 3px 0 0;
   accent-color: var(--dsw-alias-brand-primary);
 }
+.dsm-footer-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  margin: 8px 0 0;
+  padding: 0 10px 0 8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  overflow: hidden;
+}
+@media (hover: hover) {
+  .dsm-footer-action:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.dsm-footer-action:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+  outline: 1px solid var(--dsw-alias-brand-primary);
+  outline-offset: -1px;
+}
+.dsm-footer-action-rail {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.dsm-footer-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsm-cleanup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsm-cleanup-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .dsm-cleanup-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.dsm-cleanup-item:focus-within {
+  outline: 1px solid var(--dsw-alias-brand-primary);
+  outline-offset: -1px;
+}
+.dsm-cleanup-item input[type="checkbox"] {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--dsw-alias-brand-primary);
+}
+.dsm-cleanup-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dsm-cleanup-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.dsm-cleanup-preview,
+.dsm-cleanup-meta {
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+.dsm-cleanup-preview { font-size: 12px; line-height: 18px; }
+.dsm-cleanup-meta { font-size: 11px; line-height: 16px; }
+.dsm-cleanup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dsm-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.dsm-link:focus-visible {
+  outline: 1px solid var(--dsw-alias-brand-primary);
+  outline-offset: 2px;
+}
+.dsm-link:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+.dsm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dsm-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+.dsm-failure-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 18px;
+}
 .dsm-sr-only {
   position: absolute;
   width: 1px;
@@ -511,6 +727,11 @@ window.__ModuleLoader__.load({
   border-radius: inherit;
   background: var(--dsw-alias-brand-primary);
   animation: dsm-indeterminate 1.2s ease-in-out infinite;
+}
+.dsm-progress-bar-determinate {
+  width: var(--dsm-progress, 0%);
+  animation: none;
+  transition: width 120ms ease;
 }
 @keyframes dsm-indeterminate {
   0% { transform: translateX(-110%); }
@@ -571,6 +792,9 @@ window.__ModuleLoader__.load({
   width: 24px;
   height: 24px;
   color: var(--dsw-alias-state-success-primary);
+}
+.dsm-failure-icon {
+  color: var(--dsw-alias-state-warn-primary);
 }
 .dsm-success-body {
   display: flex;
@@ -672,6 +896,32 @@ window.__ModuleLoader__.load({
       return t('errorDeleteUnknown')
     }
 
+    function cleanupErrorMessage(t, error) {
+      const key = error && ERROR_KEYS[error.code]
+      if (key !== undefined) return t(key)
+      if (typeof console !== 'undefined') console.warn('session-mover: cleanup scan failed', error)
+      return t('errorCleanupUnknown')
+    }
+
+    function deleteWarningKeys(result) {
+      if (result === null || result === undefined) return []
+      const keys = []
+      if (result.responseLost) {
+        keys.push('deleteResponseLost')
+      } else {
+        if (result.activityStopFailed) keys.push('deleteActivityWarning')
+        if (result.projectionCacheFailed) keys.push('deleteProjectionCacheWarning')
+        if (result.backupsFailed) keys.push('deleteBackupsWarning')
+        if (result.attachmentsIncomplete || result.attachmentCleanupSkipped) keys.push('deleteAttachmentsWarning')
+        if (result.autoResumeMarkerFailed) keys.push('deleteAutoResumeWarning')
+        if (Array.isArray(result.warnings) && result.warnings.length > 0 && keys.length === 0) {
+          keys.push('deleteSuccessWarning')
+        }
+      }
+      if (result.refreshFailed) keys.push('deleteRefreshFailed')
+      return keys
+    }
+
     function closeIcon() {
       return h('svg', {
         width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true,
@@ -697,6 +947,38 @@ window.__ModuleLoader__.load({
       }))
     }
 
+    function warningIcon() {
+      return h('svg', {
+        width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true,
+      },
+      h('circle', { cx: 12, cy: 12, r: 9, stroke: 'currentColor', strokeWidth: 1.8 }),
+      h('path', {
+        d: 'M12 7v6M12 16.5v.5',
+        stroke: 'currentColor',
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+      }))
+    }
+
+    function cleanupIcon(size = 16) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true,
+      },
+      h('path', {
+        d: 'M4 7h16M9 7V5h6v2M7 7l1 12h8l1-12',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+      }),
+      h('path', {
+        d: 'M10 11v5M14 11v5',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+      }))
+    }
+
     function SessionMenuItem({ sessionId, displayTitle, useMenuOpenState, t, label, danger, open }) {
       const [, setMenuOpen] = useMenuOpenState()
       return h(React.Fragment, null,
@@ -718,6 +1000,23 @@ window.__ModuleLoader__.load({
 
     function DeleteMenuEntry(props) {
       return h(SessionMenuItem, { ...props, label: 'menuDelete', danger: true, open: props.openDelete })
+    }
+
+    function CleanupFooterAction({ wide, t, openCleanup, canUseCleanup }) {
+      if (canUseCleanup === false) return null
+      const label = t('cleanupFooter')
+      return h(React.Fragment, null,
+        h('style', null, STYLE),
+        h('button', {
+          type: 'button',
+          className: 'dsm-footer-action' + (wide ? '' : ' dsm-footer-action-rail'),
+          'aria-label': label,
+          'aria-haspopup': 'dialog',
+          title: label,
+          onClick: () => { openCleanup() },
+        },
+        cleanupIcon(wide ? 16 : 18),
+        wide ? h('span', { className: 'dsm-footer-label' }, label) : null))
     }
 
     function MoverOverlay({ t, openSession, refreshSessions, canOpenSession }) {
@@ -1321,22 +1620,7 @@ window.__ModuleLoader__.load({
 
       const warningBox = h('div', { id: 'dsm-delete-warning', className: 'dsm-warning-box' }, t('deleteWarning'))
 
-      const successWarningKeys = []
-      if (result !== null) {
-        if (result.responseLost) {
-          successWarningKeys.push('deleteResponseLost')
-        } else {
-          if (result.activityStopFailed) successWarningKeys.push('deleteActivityWarning')
-          if (result.projectionCacheFailed) successWarningKeys.push('deleteProjectionCacheWarning')
-          if (result.backupsFailed) successWarningKeys.push('deleteBackupsWarning')
-          if (result.attachmentsIncomplete || result.attachmentCleanupSkipped) successWarningKeys.push('deleteAttachmentsWarning')
-          if (result.autoResumeMarkerFailed) successWarningKeys.push('deleteAutoResumeWarning')
-          if (result.warnings && result.warnings.length > 0 && successWarningKeys.length === 0) {
-            successWarningKeys.push('deleteSuccessWarning')
-          }
-        }
-        if (result.refreshFailed) successWarningKeys.push('deleteRefreshFailed')
-      }
+      const successWarningKeys = deleteWarningKeys(result)
       const successStats = result === null ? null : {
         images: result.deletedImageAttachments ?? 0,
         files: result.deletedFileAttachments ?? 0,
@@ -1503,13 +1787,519 @@ window.__ModuleLoader__.load({
         footer)))
     }
 
+    function CleanupOverlay({ t, refreshSessions, isCurrentSession, currentSessionId }) {
+      const request = useSyncExternalStore(subscribeCleanup, getCleanupSnapshot, getCleanupSnapshot)
+      const dialogRef = useRef(null)
+      const closeRef = useRef(() => {})
+      const mountedRef = useRef(true)
+      const [phase, setPhase] = useState('loading')
+      const [candidates, setCandidates] = useState([])
+      const [scanMeta, setScanMeta] = useState({ scanned: 0, skipped: 0 })
+      const [selected, setSelected] = useState(new Set())
+      const [acknowledged, setAcknowledged] = useState(false)
+      const [loadError, setLoadError] = useState(null)
+      const [result, setResult] = useState(null)
+      const [deleteProgress, setDeleteProgress] = useState({ done: 0, total: 0 })
+      const [reloadToken, setReloadToken] = useState(0)
+
+      useEffect(() => {
+        mountedRef.current = true
+        return () => { mountedRef.current = false }
+      }, [])
+
+      const requestKey = request ? String(request.nonce) : ''
+      useEffect(() => {
+        if (!request) {
+          setPhase('loading')
+          setCandidates([])
+          setScanMeta({ scanned: 0, skipped: 0 })
+          setSelected(new Set())
+          setAcknowledged(false)
+          setLoadError(null)
+          setResult(null)
+          setDeleteProgress({ done: 0, total: 0 })
+          return undefined
+        }
+        const controller = new AbortController()
+        setPhase('loading')
+        setCandidates([])
+        setScanMeta({ scanned: 0, skipped: 0 })
+        setSelected(new Set())
+        setAcknowledged(false)
+        setLoadError(null)
+        setResult(null)
+        setDeleteProgress({ done: 0, total: 0 })
+        requestJson('cleanup', { method: 'GET' }, controller.signal)
+          .then((value) => {
+            if (controller.signal.aborted) return
+            const visible = Array.isArray(value.candidates)
+              ? value.candidates.filter((candidate) => {
+                if (typeof isCurrentSession !== 'function') return false
+                try { return !isCurrentSession(candidate.sessionId) } catch { return false }
+              })
+              : []
+            setCandidates(visible)
+            setScanMeta({ scanned: value.scanned ?? 0, skipped: value.skipped ?? 0 })
+            setPhase('ready')
+          })
+          .catch((error) => {
+            if (controller.signal.aborted) return
+            setLoadError(error)
+            setPhase('error')
+          })
+        return () => { controller.abort() }
+      }, [requestKey, reloadToken])
+
+      const deleting = phase === 'deleting'
+      const handleClose = () => {
+        if (deleting) return
+        closeCleanup()
+      }
+      closeRef.current = handleClose
+
+      const open = request !== null
+      useEffect(() => {
+        if (!open) return undefined
+        const dialog = dialogRef.current
+        if (!dialog) return undefined
+        const doc = dialog.ownerDocument
+        const previous = doc.activeElement !== null && typeof doc.activeElement.focus === 'function'
+          ? doc.activeElement
+          : null
+        const initial = dialog.querySelector('[data-dsm-autofocus]')
+          || dialog.querySelector(FOCUSABLE)
+          || dialog
+        if (!dialog.contains(doc.activeElement)) {
+          try { initial.focus({ preventScroll: true }) } catch { initial.focus() }
+        }
+        const onKeyDown = (event) => {
+          if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+          if (!isForegroundDialog(dialog)) return
+          if (event.key === 'Escape' && !event.shiftKey) {
+            event.preventDefault()
+            if (!event.repeat) closeRef.current()
+            return
+          }
+          if (event.key !== 'Tab') return
+          const items = [...dialog.querySelectorAll(FOCUSABLE)]
+            .filter(item => !item.closest('[inert], [hidden]'))
+          if (items.length === 0) {
+            event.preventDefault()
+            dialog.focus()
+            return
+          }
+          const first = items[0]
+          const last = items[items.length - 1]
+          const active = doc.activeElement
+          const atEdge = event.shiftKey ? active === first : active === last
+          if (!dialog.contains(active) || active === dialog || atEdge) {
+            event.preventDefault()
+            ;(event.shiftKey ? last : first).focus()
+          }
+        }
+        doc.addEventListener('keydown', onKeyDown)
+        return () => {
+          doc.removeEventListener('keydown', onKeyDown)
+          if (previous !== null && previous.isConnected) {
+            try { previous.focus({ preventScroll: true }) } catch { previous.focus() }
+          }
+        }
+      }, [open])
+
+      useEffect(() => {
+        if (!open || phase === 'loading' || phase === 'deleting') return
+        const dialog = dialogRef.current
+        if (dialog !== null && !dialog.contains(dialog.ownerDocument.activeElement)) {
+          try { dialog.focus({ preventScroll: true }) } catch { dialog.focus() }
+        }
+      }, [phase, open])
+
+      if (!request) return null
+
+      const allSelected = candidates.length > 0
+        && candidates.every(candidate => selected.has(candidate.sessionId))
+      const selectedCount = candidates.reduce(
+        (count, candidate) => count + (selected.has(candidate.sessionId) ? 1 : 0),
+        0,
+      )
+      const loadErrorText = loadError === null ? null : cleanupErrorMessage(t, loadError)
+
+      const toggleCandidate = (sessionId) => {
+        setSelected((previous) => {
+          const next = new Set(previous)
+          if (next.has(sessionId)) next.delete(sessionId)
+          else next.add(sessionId)
+          return next
+        })
+      }
+      const toggleAll = () => {
+        setSelected(allSelected
+          ? new Set()
+          : new Set(candidates.map(candidate => candidate.sessionId)))
+      }
+
+      const startCleanup = async () => {
+        if (phase !== 'ready' || selectedCount === 0 || !acknowledged) return
+        const targets = candidates.filter(candidate => selected.has(candidate.sessionId))
+        if (targets.length === 0) return
+        setPhase('deleting')
+        setLoadError(null)
+        setDeleteProgress({ done: 0, total: targets.length })
+        const failures = []
+        const warningKeys = new Set()
+        let deleted = 0
+        const currentId = typeof currentSessionId === 'function' ? currentSessionId() : null
+        for (let index = 0; index < targets.length; index += 1) {
+          if (!mountedRef.current) return
+          const candidate = targets[index]
+          try {
+            const value = await requestJson('cleanup-delete', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                sessionId: candidate.sessionId,
+                currentSessionId: currentId,
+              }),
+            })
+            deleted += 1
+            for (const key of deleteWarningKeys(value)) warningKeys.add(key)
+          } catch (error) {
+            failures.push({
+              sessionId: candidate.sessionId,
+              title: candidate.title || t('dialogUntitled'),
+              message: deleteErrorMessage(t, error),
+            })
+          }
+          if (mountedRef.current) {
+            setDeleteProgress({ done: index + 1, total: targets.length })
+          }
+        }
+        let refreshFailed = false
+        if (typeof refreshSessions === 'function') {
+          try {
+            await refreshSessions()
+          } catch (error) {
+            refreshFailed = true
+            if (typeof console !== 'undefined') console.warn('session-mover: session list refresh failed', error)
+          }
+        }
+        if (!mountedRef.current) return
+        setResult({ deleted, failures, refreshFailed, warningKeys: [...warningKeys] })
+        setPhase('success')
+      }
+
+      const progressBar = h('div', {
+        className: 'dsm-progress',
+        role: 'progressbar',
+        'aria-label': t('dialogProgressLabel'),
+      }, h('div', { className: 'dsm-progress-bar' }))
+
+      const progressPercent = deleteProgress.total > 0
+        ? Math.min(100, Math.round((deleteProgress.done / deleteProgress.total) * 100))
+        : 0
+      const deletingProgressBar = h('div', {
+        className: 'dsm-progress',
+        role: 'progressbar',
+        'aria-label': t('dialogProgressLabel'),
+        'aria-valuemin': 0,
+        'aria-valuemax': deleteProgress.total,
+        'aria-valuenow': deleteProgress.done,
+      }, h('div', {
+        className: 'dsm-progress-bar dsm-progress-bar-determinate',
+        style: { '--dsm-progress': `${progressPercent}%` },
+      }))
+
+      const warningBox = h('div', {
+        id: 'dsm-cleanup-warning',
+        className: 'dsm-warning-box',
+      }, t('cleanupWarning'))
+
+      const candidateItems = candidates.map((candidate) => {
+        const location = candidate.workspaceTitle || t('dialogUngrouped')
+        const metaParts = [t('dialogCurrentLocationValue', { location })]
+        if (typeof candidate.createdAt === 'number' && Number.isFinite(candidate.createdAt)) {
+          try { metaParts.push(new Date(candidate.createdAt).toLocaleDateString()) } catch {}
+        }
+        const tags = []
+        if (candidate.partialReply) tags.push('cleanupPartialReply')
+        if (candidate.archived) tags.push('cleanupArchived')
+        if (candidate.pinned) tags.push('cleanupPinned')
+        return h('label', { key: candidate.sessionId, className: 'dsm-cleanup-item' },
+          h('input', {
+            type: 'checkbox',
+            checked: selected.has(candidate.sessionId),
+            disabled: deleting,
+            'aria-label': candidate.title || t('dialogUntitled'),
+            onChange: () => { toggleCandidate(candidate.sessionId) },
+          }),
+          h('div', { className: 'dsm-cleanup-content' },
+            h('div', { className: 'dsm-cleanup-title' }, candidate.title || t('dialogUntitled')),
+            candidate.preview
+              ? h('div', { className: 'dsm-cleanup-preview' }, candidate.preview)
+              : null,
+            h('div', { className: 'dsm-cleanup-meta' }, metaParts.join(' · ')),
+            tags.length > 0
+              ? h('div', { className: 'dsm-tags' },
+                tags.map(tag => h('span', { key: tag, className: 'dsm-tag' }, t(tag))))
+              : null))
+      })
+
+      const readyBody = h(React.Fragment, null,
+        h('p', { id: 'dsm-cleanup-description', className: 'dsm-description' }, t('cleanupDescription')),
+        h('div', { className: 'dsm-body' },
+          deleting
+            ? h('div', { className: 'dsm-loading' },
+              h('span', null, t('cleanupDeleting', {
+                done: deleteProgress.done,
+                total: deleteProgress.total,
+              })),
+              deletingProgressBar)
+            : null,
+          warningBox,
+          scanMeta.skipped > 0
+            ? h('p', { className: 'dsm-note' }, t('cleanupSkipped', { count: scanMeta.skipped }))
+            : null,
+          candidates.length === 0
+            ? h('div', { className: 'dsm-empty' }, t('cleanupEmpty'))
+            : h(React.Fragment, null,
+              h('div', { className: 'dsm-cleanup-head' },
+                h('span', { className: 'dsm-label' }, t('cleanupSelected', { count: selectedCount })),
+                h('button', {
+                  type: 'button',
+                  className: 'dsm-link',
+                  disabled: deleting,
+                  onClick: () => { toggleAll() },
+                }, t(allSelected ? 'cleanupClearAll' : 'cleanupSelectAll'))),
+              h('div', {
+                className: 'dsm-cleanup-list',
+                role: 'group',
+                'aria-label': t('cleanupTitle'),
+              }, candidateItems),
+              h('label', { className: 'dsm-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: acknowledged,
+                  disabled: deleting,
+                  onChange: (event) => { setAcknowledged(event.target.checked) },
+                }),
+                h('span', null, t('cleanupAcknowledge'))))))
+
+      const successHasFailures = result !== null && result.failures.length > 0
+      const successTitleKey = successHasFailures
+        ? (result.deleted === 0 ? 'cleanupFailedTitle' : 'cleanupPartialTitle')
+        : 'cleanupSuccessTitle'
+      const successBody = result === null ? null : h('div', { className: 'dsm-success' },
+        h('span', {
+          className: 'dsm-success-icon' + (successHasFailures ? ' dsm-failure-icon' : ''),
+        }, successHasFailures ? warningIcon() : successIcon()),
+        h('div', { className: 'dsm-success-body' },
+          h('p', {
+            id: 'dsm-cleanup-success-text',
+            className: 'dsm-success-text',
+          }, t('cleanupSuccessBody', { deleted: result.deleted })),
+          (result.warningKeys ?? []).length > 0
+            ? h('div', { className: 'dsm-warning-box' },
+              h('div', null, t('cleanupPartialWarning')),
+              ...(result.warningKeys ?? []).map(key => h('p', { key, className: 'dsm-warning' }, t(key))))
+            : null,
+          result.failures.length > 0
+            ? h('div', { className: 'dsm-warning-box' },
+              h('div', null, t('cleanupFailed', { failed: result.failures.length })),
+              h('ul', { className: 'dsm-failure-list' },
+                result.failures.map(failure => h('li', { key: failure.sessionId },
+                  `${failure.title}: ${failure.message}`))))
+            : null,
+          result.refreshFailed
+            ? h('p', { className: 'dsm-warning' }, t('cleanupRefreshFailed'))
+            : null))
+
+      let footer
+      if (phase === 'success') {
+        footer = h('div', { className: 'dsm-footer' },
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn-outline',
+            onClick: () => { closeCleanup() },
+          }, t('dialogDone')),
+          result !== null && result.failures.length > 0
+            ? h('button', {
+              type: 'button',
+              className: 'dsm-btn dsm-btn-primary',
+              onClick: () => {
+                setResult(null)
+                setPhase('loading')
+                setReloadToken(value => value + 1)
+              },
+            }, t('cleanupRescan'))
+            : null)
+      } else if (phase === 'error') {
+        footer = h('div', { className: 'dsm-footer' },
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn-outline',
+            onClick: () => { closeCleanup() },
+          }, t('dialogClose')),
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn-primary',
+            onClick: () => {
+              setLoadError(null)
+              setReloadToken(value => value + 1)
+            },
+          }, t('dialogRetry')))
+      } else if (phase === 'ready' && candidates.length === 0) {
+        footer = h('div', { className: 'dsm-footer' },
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn-outline',
+            onClick: () => { handleClose() },
+          }, t('dialogClose')))
+      } else {
+        footer = h('div', { className: 'dsm-footer' },
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn-outline',
+            disabled: deleting,
+            onClick: () => { handleClose() },
+          }, t('dialogCancel')),
+          h('button', {
+            type: 'button',
+            className: 'dsm-btn dsm-btn-outline dsm-btn-danger',
+            disabled: deleting || selectedCount === 0 || !acknowledged,
+            onClick: () => { void startCleanup() },
+          }, deleting
+            ? t('cleanupDeleting', { done: deleteProgress.done, total: deleteProgress.total })
+            : t('cleanupDelete', { count: selectedCount })))
+      }
+
+      let statusText = ''
+      if (phase === 'loading') {
+        statusText = t('cleanupLoading')
+      } else if (phase === 'deleting') {
+        statusText = t('cleanupDeleting', { done: deleteProgress.done, total: deleteProgress.total })
+      } else if (phase === 'error') {
+        statusText = loadErrorText ?? ''
+      } else if (phase === 'success') {
+        statusText = t('cleanupSuccessBody', { deleted: result?.deleted ?? 0 })
+        if (result !== null && (result.warningKeys ?? []).length > 0) {
+          statusText += ' ' + t('cleanupPartialWarning') + ' '
+            + (result.warningKeys ?? []).map(key => t(key)).join(' ')
+        }
+        if (result !== null && result.failures.length > 0) {
+          statusText += ' ' + t('cleanupFailed', { failed: result.failures.length })
+        }
+        if (result !== null && result.refreshFailed) {
+          statusText += ' ' + t('cleanupRefreshFailed')
+        }
+      } else if (phase === 'ready') {
+        const parts = [
+          candidates.length === 0
+            ? t('cleanupEmpty')
+            : t('cleanupFound', { count: candidates.length }),
+        ]
+        if (scanMeta.skipped > 0) parts.push(t('cleanupSkipped', { count: scanMeta.skipped }))
+        if (selectedCount > 0) parts.push(t('cleanupSelected', { count: selectedCount }))
+        statusText = parts.join(' ')
+      }
+
+      return h(React.Fragment, null,
+        h('style', null, STYLE),
+        h('div', {
+          className: 'dsm-root',
+          role: 'presentation',
+          onMouseDown: (event) => {
+            if (event.target === event.currentTarget) handleClose()
+          },
+        },
+        h('div', { className: 'dsm-mask', 'aria-hidden': true, onClick: handleClose }),
+        h('div', {
+          ref: dialogRef,
+          className: 'dsm-dialog',
+          role: 'dialog',
+          'aria-modal': true,
+          'aria-labelledby': 'dsm-cleanup-title',
+          'aria-describedby': phase === 'success'
+            ? 'dsm-cleanup-success-text'
+            : phase === 'ready' || deleting
+              ? 'dsm-cleanup-description dsm-cleanup-warning'
+              : 'dsm-cleanup-description',
+          'aria-busy': phase === 'loading' || deleting,
+          tabIndex: -1,
+        },
+        h('div', { className: 'dsm-header' },
+          h('h2', { id: 'dsm-cleanup-title', className: 'dsm-title' },
+            phase === 'success' ? t(successTitleKey) : t('cleanupTitle')),
+          h('button', {
+            type: 'button',
+            className: 'dsm-close',
+            'aria-label': t('dialogClose'),
+            disabled: deleting,
+            'data-dsm-autofocus': '',
+            onClick: () => { handleClose() },
+          }, closeIcon())),
+        h('div', { className: 'dsm-sr-only', role: 'status', 'aria-live': 'polite' }, statusText),
+        phase === 'success' ? successBody : null,
+        phase === 'loading'
+          ? h(React.Fragment, null,
+            h('p', { id: 'dsm-cleanup-description', className: 'dsm-description' }, t('cleanupDescription')),
+            h('div', { className: 'dsm-body' },
+              h('div', { className: 'dsm-loading' },
+                h('span', null, t('cleanupLoading')),
+                progressBar)))
+          : null,
+        phase === 'error'
+          ? h(React.Fragment, null,
+            h('p', { id: 'dsm-cleanup-description', className: 'dsm-description' }, t('cleanupDescription')),
+            h('div', { className: 'dsm-body' },
+              h('div', { className: 'dsm-error', role: 'alert' }, loadErrorText)))
+          : null,
+        phase === 'ready' || deleting ? readyBody : null,
+        footer)))
+    }
+
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         closeMover()
         closeDelete()
+        closeCleanup()
+        const refreshSessions = () => {
+          const sessions = ctx.get('sessions')
+          return sessions === undefined ? Promise.resolve() : sessions.refresh()
+        }
+        const isCurrentSession = (sessionId) => {
+          const sessions = ctx.get('sessions')
+          if (sessions === undefined) return false
+          try {
+            return (sessions.retainInfo(sessionId)?.getSnapshot()?.retainedBy?.mainView ?? 0) > 0
+          } catch {
+            return false
+          }
+        }
+        const getCurrentSessionId = () => {
+          const sessions = ctx.get('sessions')
+          if (sessions === undefined) return null
+          try {
+            const byId = sessions.list.getSnapshot().byId
+            for (const row of Object.values(byId)) {
+              if ((row.retainedBy?.mainView ?? 0) > 0) return row.id
+            }
+          } catch {}
+          return null
+        }
         ctx.effect(() => ctx.locale.register(NS, 'zh', ZH), 'session-mover: zh dictionary')
         ctx.effect(() => ctx.locale.register(NS, 'en', EN), 'session-mover: en dictionary')
+
+        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'session-workspace-mover-cleanup',
+          order: 10,
+          locale: NS,
+          inject: () => ({
+            openCleanup,
+            canUseCleanup: ctx.get('sessions') !== undefined,
+          }),
+        }, CleanupFooterAction))
 
         ctx.slots.inject('sidebar.workspaces.session.menu.item', () => ctx.slots.register({
           name: 'sidebar.workspaces.session.menu.item',
@@ -1540,10 +2330,7 @@ window.__ModuleLoader__.load({
               return true
             },
             canOpenSession: () => ctx.get('uiWorkspace') !== undefined,
-            refreshSessions: () => {
-              const sessions = ctx.get('sessions')
-              return sessions === undefined ? Promise.resolve() : sessions.refresh()
-            },
+            refreshSessions,
           }),
         }, MoverOverlay))
 
@@ -1553,21 +2340,18 @@ window.__ModuleLoader__.load({
           order: 101,
           locale: NS,
           inject: () => ({
-            refreshSessions: () => {
-              const sessions = ctx.get('sessions')
-              return sessions === undefined ? Promise.resolve() : sessions.refresh()
-            },
-            isCurrentSession: (sessionId) => {
-              const sessions = ctx.get('sessions')
-              if (sessions === undefined) return false
-              try {
-                return (sessions.retainInfo(sessionId)?.getSnapshot()?.retainedBy?.mainView ?? 0) > 0
-              } catch {
-                return false
-              }
-            },
+            refreshSessions,
+            isCurrentSession,
           }),
         }, DeleteOverlay))
+
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'session-workspace-mover-cleanup-dialog',
+          order: 102,
+          locale: NS,
+          inject: () => ({ refreshSessions, isCurrentSession, currentSessionId: getCurrentSessionId }),
+        }, CleanupOverlay))
       },
     }
   },

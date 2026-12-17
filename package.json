@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "A lightweight DSH workspace toolbox: move conversations between workspaces and permanently delete local conversations from the sidebar.",
+  "description": "A lightweight DSH workspace toolbox: move, permanently delete, and clean up abandoned conversations.",
   "license": "MIT",
   "author": "MrLittleBlack",
   "repository": {

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Workspace toolbox",
-    "description": "A lightweight DSH workspace toolbox: adds “Move to workspace…” and “Delete permanently…” to every conversation menu. Moving copies the complete history into the chosen workspace, archives the original, and offers to open the new conversation (new session ID). Deleting removes the local session log, projection cache, schedule/workspace references, unreferenced attachments, and session-named backups; active work is stopped first. Files created in workspaces, other child or forked conversations, and already-uploaded logs are not deleted. Subagent and side conversations cannot be moved."
+    "description": "A lightweight DSH workspace toolbox: move or permanently delete conversations from the conversation menu, and clean up abandoned first-turn chats from the sidebar footer. Moving copies the complete history into the chosen workspace, archives the original, and offers to open the new conversation (new session ID). Deleting removes the local session log, projection cache, schedule/workspace references, unreferenced attachments, and session-named backups; active work is stopped first. Files created in workspaces, other child or forked conversations, and already-uploaded logs are not deleted. Subagent and side conversations cannot be moved. Cleanup lists only conversations stopped manually after one user message with no completed AI reply, tool work, or later continuation."
   }
 }

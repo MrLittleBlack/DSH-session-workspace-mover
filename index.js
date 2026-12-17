@@ -16,6 +16,8 @@ import { zstdDecompressSync } from 'node:zlib'
 const INFO_PATH = '/api/session-mover/info'
 const MOVE_PATH = '/api/session-mover/move'
 const DELETE_PATH = '/api/session-mover/delete'
+const CLEANUP_PATH = '/api/session-mover/cleanup'
+const CLEANUP_DELETE_PATH = '/api/session-mover/cleanup-delete'
 const TOOL_NAME = 'move_session'
 const DELETE_TOOL_NAME = 'delete_session'
 const UNSUPPORTED_ORIGINS = new Set(['subagent', 'side'])
@@ -84,6 +86,144 @@ async function rawJsonlEvents(snapshot) {
     }
   }
   return { complete, events }
+}
+
+/** Text blocks of a stored user/assistant message, without attachment bodies. */
+function messageText(message) {
+  const content = message?.content
+  if (typeof content === 'string') return content.replace(/\s+/g, ' ').trim()
+  if (!Array.isArray(content)) return ''
+  const parts = []
+  for (const block of content) {
+    if (block !== null && typeof block === 'object'
+      && block.type === 'text' && typeof block.text === 'string') parts.push(block.text)
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+/** A one-line preview that is safe to show in a compact list. */
+function previewText(text, maxLength = 120) {
+  if (typeof text !== 'string' || text === '') return ''
+  return text.length > maxLength ? text.slice(0, maxLength - 1) + '…' : text
+}
+
+/** Latest session/title event title, if any. */
+function sessionTitleFromEvents(events) {
+  let title = null
+  for (const event of events) {
+    if (event?.type === 'session/title' && typeof event.data?.title === 'string') {
+      title = event.data.title
+    }
+  }
+  return title
+}
+
+/**
+ * Replay DSH's durable agent-inbox projection so a session with queued input
+ * is not mistaken for an abandoned one-message conversation.
+ */
+function foldInboxState(events) {
+  const queues = { 'next-turn': [], 'next-step': [] }
+  const claim = { pending: [], interrupted: [] }
+  for (const event of events) {
+    if (event.type === 'agent/inbox/spliced') {
+      const data = event.data
+      const target = data?.target
+      const queue = target === 'next-turn' || target === 'next-step' ? queues[target] : undefined
+      if (queue === undefined) return { queues, claim, valid: false }
+      const start = data.start
+      const removedCount = data.removedCount ?? 0
+      const inserted = Array.isArray(data.inserted) ? data.inserted : undefined
+      if (!Number.isSafeInteger(start) || start < 0 || start > queue.length
+        || !Number.isSafeInteger(removedCount) || removedCount < 0
+        || start + removedCount > queue.length
+        || inserted === undefined
+        || inserted.some(message => message === null || typeof message !== 'object'
+          || typeof message.id !== 'string')) {
+        return { queues, claim, valid: false }
+      }
+      const removed = queue.splice(start, removedCount, ...inserted)
+      if (removed.length === 0) continue
+      if (data.outcome !== 'canceled') {
+        claim.pending.push(...removed)
+      } else {
+        const discarded = new Set(removed.map(message => message.id))
+        for (const message of inserted) discarded.delete(message.id)
+        const keep = message => !discarded.has(message.id)
+        claim.pending = claim.pending.filter(keep)
+        claim.interrupted = claim.interrupted.filter(keep)
+      }
+    } else if (event.type === 'step/start') {
+      if (claim.pending.length > 0) claim.pending = []
+    } else if (event.type === 'turn/end') {
+      if (claim.pending.length > 0 || claim.interrupted.length > 0) {
+        claim.interrupted = event.data?.reason?.kind === 'interrupted' ? claim.pending : []
+        claim.pending = []
+      }
+    } else if (event.type === 'session/end-seed') {
+      if (event.data?.inherited === true) {
+        claim.pending = []
+        claim.interrupted = []
+      }
+    }
+  }
+  return { queues, claim, valid: true }
+}
+
+/**
+ * Return details when a Session is a single user-aborted first turn with no
+ * completed assistant reply, no tool work, and no later continuation.
+ */
+function analyzeAbandonedSession(events) {
+  let turnStart
+  let turnEnd
+  let turnStarts = 0
+  let turnEnds = 0
+  let toolCalls = 0
+  const userMessages = []
+  const assistantMessages = []
+  for (const event of events) {
+    if (event.type === 'turn/start') {
+      turnStarts += 1
+      turnStart = event
+    } else if (event.type === 'turn/end') {
+      turnEnds += 1
+      turnEnd = event
+    } else if (event.type === 'tool/call') {
+      toolCalls += 1
+    } else if (event.type === 'user/message') {
+      if (event.data?.source?.kind === 'user') userMessages.push(event)
+    } else if (event.type === 'assistant/message') {
+      assistantMessages.push(event)
+    }
+  }
+  if (turnStarts !== 1 || turnEnds !== 1 || toolCalls !== 0) return null
+  if (userMessages.length !== 1) return null
+  if (turnStart?.data?.turn !== 1 || turnEnd?.data?.turn !== 1) return null
+  if (assistantMessages.some(event => event.data?.interrupted !== true)) return null
+  const reason = turnEnd?.data?.reason
+  if (reason?.kind !== 'aborted' || reason?.reason?.kind !== 'user') return null
+  const userMessage = userMessages[0]
+  const endSeq = turnEnd.seq
+  if (typeof endSeq !== 'number') return null
+  if (typeof userMessage.seq === 'number' && userMessage.seq > endSeq) return null
+  const inbox = foldInboxState(events)
+  if (!inbox.valid
+    || inbox.queues['next-turn'].length > 0
+    || inbox.queues['next-step'].length > 0
+    || inbox.claim.pending.length > 0
+    || inbox.claim.interrupted.length > 0) return null
+  for (const event of events) {
+    if (typeof event.seq !== 'number' || event.seq <= endSeq) continue
+    if (event.type === 'agent/inbox/spliced') return null
+    if (event.type === 'user/message' && event.data?.source?.kind === 'user') return null
+  }
+  return {
+    title: sessionTitleFromEvents(events),
+    preview: previewText(messageText(userMessage.data)),
+    partialReply: assistantMessages.length > 0,
+    endedAt: turnEnd.time ?? null,
+  }
 }
 
 /** Derive DSH_HOME from a JSONL session file path when the store uses the shipped layout. */
@@ -856,6 +996,112 @@ export function apply(ctx) {
     }
   }
 
+  /** Find single-turn conversations the user aborted before any completed reply. */
+  const findCleanupCandidates = async (signal) => {
+    signal?.throwIfAborted()
+    const records = await ctx.sessionQuery.listSessions(signal)
+    const workspaces = ctx.workspaceRegistry.list()
+    const workspaceBySession = new Map()
+    for (const workspace of workspaces) {
+      for (const id of workspace.sessionIds) workspaceBySession.set(id, workspace)
+    }
+    const archived = new Set(Array.isArray(ctx.workspaceRegistry.archivedSessionIds)
+      ? ctx.workspaceRegistry.archivedSessionIds : [])
+    const pinned = new Set(Array.isArray(ctx.workspaceRegistry.pinnedSessionIds)
+      ? ctx.workspaceRegistry.pinnedSessionIds : [])
+    const candidates = []
+    let skipped = 0
+    for (const record of records) {
+      signal?.throwIfAborted()
+      const header = record?.header
+      if (header === undefined || UNSUPPORTED_ORIGINS.has(header.origin)) continue
+      if (header.isSeeded === true) continue
+      let eventRecords
+      try {
+        eventRecords = await ctx.sessionQuery.listEvents(header.id)
+      } catch {
+        skipped += 1
+        continue
+      }
+      signal?.throwIfAborted()
+      let turnStarts = 0
+      let turnEnds = 0
+      let toolCalls = 0
+      let userMessages = 0
+      for (const event of eventRecords) {
+        if (event.type === 'turn/start') turnStarts += 1
+        else if (event.type === 'turn/end') turnEnds += 1
+        else if (event.type === 'tool/call') toolCalls += 1
+        else if (event.type === 'user/message') userMessages += 1
+      }
+      if (turnStarts !== 1 || turnEnds !== 1 || toolCalls !== 0 || userMessages === 0) continue
+      let snapshot
+      try {
+        snapshot = await ctx.sessionQuery.readSession(header.id)
+      } catch {
+        skipped += 1
+        continue
+      }
+      signal?.throwIfAborted()
+      const info = analyzeAbandonedSession(snapshot.events)
+      if (info === null) continue
+      let activity
+      try {
+        activity = await ctx.waterfall(
+          'workspace/session-activity',
+          { sessionId: header.id },
+          () => Promise.resolve([]),
+        )
+      } catch {
+        skipped += 1
+        continue
+      }
+      if (!Array.isArray(activity) || activity.length > 0) continue
+      const workspace = workspaceBySession.get(header.id)
+      const snapshotHeader = snapshot.session ?? header
+      candidates.push({
+        sessionId: header.id,
+        title: info.title,
+        preview: info.preview,
+        partialReply: info.partialReply,
+        createdAt: snapshotHeader.createdAt ?? null,
+        endedAt: info.endedAt,
+        live: record.live === true,
+        archived: archived.has(header.id),
+        pinned: pinned.has(header.id),
+        workspaceId: workspace?.id ?? null,
+        workspaceTitle: workspace?.title ?? null,
+      })
+    }
+    candidates.sort((left, right) => (right.createdAt ?? 0) - (left.createdAt ?? 0))
+    return { candidates, scanned: records.length, skipped }
+  }
+
+  /** Re-check one Session immediately before a cleanup deletion. */
+  const isCleanupCandidate = async (sessionId, signal) => {
+    signal?.throwIfAborted()
+    let snapshot
+    try {
+      snapshot = await ctx.sessionQuery.readSession(sessionId)
+    } catch {
+      return false
+    }
+    if (snapshot?.session !== undefined && UNSUPPORTED_ORIGINS.has(snapshot.session.origin)) return false
+    if (snapshot?.session?.isSeeded === true) return false
+    if (analyzeAbandonedSession(snapshot.events) === null) return false
+    let activity
+    try {
+      activity = await ctx.waterfall(
+        'workspace/session-activity',
+        { sessionId },
+        () => Promise.resolve([]),
+      )
+    } catch {
+      return false
+    }
+    return Array.isArray(activity) && activity.length === 0
+  }
+
   ctx.effect(() => ctx.connection.fetch.register({
     path: INFO_PATH,
     methods: ['GET'],
@@ -931,6 +1177,57 @@ export function apply(ctx) {
       }
     },
   }), 'session-mover: delete route')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: CLEANUP_PATH,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      try {
+        const value = await findCleanupCandidates(request.signal)
+        return jsonResponse({ ok: true, value })
+      } catch (error) {
+        return jsonResponse({ ok: false, error: errorPayload(error) })
+      }
+    },
+  }), 'session-mover: cleanup route')
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: CLEANUP_DELETE_PATH,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: async (request) => {
+      let body
+      try {
+        body = await request.json()
+      } catch {
+        return jsonResponse({
+          ok: false,
+          error: { code: 'bad_request', message: 'request body must be JSON', details: {} },
+        }, 400)
+      }
+      const sessionId = body && typeof body === 'object' ? body.sessionId : undefined
+      const currentSessionId = body && typeof body === 'object' ? body.currentSessionId : undefined
+      if (typeof sessionId !== 'string' || sessionId.trim() === '') {
+        return jsonResponse({
+          ok: false,
+          error: { code: 'bad_request', message: 'sessionId is required', details: {} },
+        }, 400)
+      }
+      try {
+        if (typeof currentSessionId === 'string' && currentSessionId === sessionId) {
+          throw new MoverError('cleanup_current', 'the currently open conversation cannot be cleaned up')
+        }
+        if (!(await isCleanupCandidate(sessionId, request.signal))) {
+          throw new MoverError('cleanup_changed', `session '${sessionId}' no longer matches the cleanup criteria`)
+        }
+        const value = await deleteSession(sessionId, request.signal)
+        return jsonResponse({ ok: true, value })
+      } catch (error) {
+        return jsonResponse({ ok: false, error: errorPayload(error) })
+      }
+    },
+  }), 'session-mover: cleanup delete route')
 
   ctx.effect(() => ctx.tools.register({
     name: TOOL_NAME,

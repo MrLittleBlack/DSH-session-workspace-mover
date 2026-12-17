@@ -1,6 +1,6 @@
 # 工作区工具箱
 
-轻量级 DSH 工作区工具箱：在 DSH 侧边栏的对话菜单中添加 **迁移到工作区…** 和 **永久删除…**。
+轻量级 DSH 工作区工具箱：在 DSH 侧边栏的对话菜单中迁移或永久删除对话，并在侧边栏底部清理误发的空对话。
 
 ## 安装
 
@@ -50,6 +50,31 @@
 - 当前正在运行的对话会先被关闭；如果插件无法定位并关闭它的 Agent，操作会中止并要求重启 DSH 后再试。
 - 如果启用了内容搜索 SQLite 索引，它会在下一次检索时自行清理已删除会话的条目；插件不直接修改该共享索引数据库。
 
+## 清理空对话
+
+侧边栏底部有一个 **清理空对话** 入口。它会扫描并列出符合以下所有条件的对话：
+
+- 你只发送了一条真实用户消息，然后手动中止了该轮；
+- 没有完成的 AI 回复（可能有一个被中断的部分回复）；
+- 没有工具调用；
+- 之后没有继续发送消息，也没有运行中的任务；
+- 当前打开的对话不会出现在列表中。
+
+从其他对话复制或继承的 seeded/fork 对话也不会列出。如果某个对话在停止前已经显示了部分 AI 回复，那部分内容也会一并删除；列表中会用“AI 已部分回复”标记这类对话。
+
+勾选要删除的对话，确认后点击删除。每个对话都会走与 **永久删除…** 相同的清理流程。列表中会显示标题、首条消息预览、工作区/未分组、创建日期，以及“已归档”“已固定”“AI 已部分回复”等提示，方便确认。
+
+这个功能不会清理：
+
+- 空白的新对话（没有用户消息）；
+- 已经完成 AI 回复的对话；
+- 多轮对话或中止后继续过的对话；
+- 有工具调用的对话；
+- 从其他对话复制或继承的 seeded/fork 对话；
+- 无法读取或无法检查状态的对话（会被跳过并在界面提示数量）。
+
+清理前请确认列表中的都是误发后放弃的对话，删除不可恢复。
+
 ## Agent 工具
 
 插件注册了两个工具：
@@ -59,7 +84,7 @@
 
 ## English
 
-**Workspace toolbox** — adds **Move to workspace…** and **Delete permanently…** to every conversation menu.
+**Workspace toolbox** — moves and permanently deletes conversations from the conversation menu, and cleans up abandoned empty chats from the sidebar footer.
 
 ### Installation
 
@@ -94,6 +119,31 @@ Limitations:
 - A live conversation is closed first. If the plugin cannot locate and close its Agent, deletion stops and asks you to restart DSH.
 - A content-search SQLite index, if enabled, drops the removed Session on its next search; the plugin does not edit that shared index database.
 
+### Clean up empty chats
+
+A **Clean up empty chats** action is available in the sidebar footer. It lists conversations only when all of these are true:
+
+- you sent one real user message and then manually stopped that turn;
+- there is no completed AI reply (there may be one interrupted partial reply);
+- there are no tool calls;
+- there are no later messages and no running work;
+- the currently open conversation is not listed.
+
+Conversations copied or inherited from another conversation (seeded/fork sessions) are also not listed. If a conversation had already shown part of an AI reply before it was stopped, that partial content is also deleted; the “Partial AI reply” badge marks these rows.
+
+Select the conversations to delete, acknowledge the irreversible action, and delete. Each item uses the same permanent-deletion cleanup as **Delete permanently…**. Each row shows its title, first-message preview, workspace/ungrouped location, creation date, and badges such as Archived, Pinned, and Partial AI reply.
+
+The cleanup does not include:
+
+- blank conversations with no user message;
+- conversations with a completed AI reply;
+- conversations with multiple turns or continued after the abort;
+- conversations with tool calls;
+- conversations copied or inherited from another conversation (seeded/fork sessions);
+- conversations whose logs or status cannot be read (they are skipped and counted in the dialog).
+
+Confirm that every listed conversation is one you intentionally abandoned; deletion cannot be undone.
+
 ### Agent tools
 
 - `move_session(session_id, workspace)`: move an idle conversation to the target Workspace.
@@ -107,9 +157,9 @@ Issues and pull requests are welcome. This plugin directly manipulates local DSH
 
 ## 兼容性 / Compatibility
 
-已在 DSH 0.3.0-rc.2 上验证。插件使用了少数 DSH 内部运行时行为（关闭运行中的 Agent、统计暂存上传引用）；DSH 升级后可能需要适配。
+已在 DSH 0.3.0-rc.2 上验证。插件使用了少数 DSH 内部运行时方式和事件语义（关闭运行中的 Agent、统计暂存上传引用、判断清理空对话）；DSH 升级后可能需要适配。
 
-Verified with DSH 0.3.0-rc.2. The plugin uses a few internal DSH runtime behaviors (closing live Agents and counting staged upload references), so a DSH upgrade may require maintenance.
+Verified with DSH 0.3.0-rc.2. The plugin uses a few internal DSH runtime behaviors and event semantics (closing live Agents, counting staged upload references, and classifying cleanup candidates), so a DSH upgrade may require maintenance.
 
 ## License / 许可证
 
