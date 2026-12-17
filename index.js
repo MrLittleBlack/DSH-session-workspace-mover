@@ -4,8 +4,9 @@
  * Workspace membership follows a Session's immutable header cwd, and DSH has
  * no API to rewrite that header. A move therefore copies the complete Session
  * log into a new Session whose header cwd is the target Workspace, attaches it
- * there, archives the source, and detaches the source from its previous
- * Workspace. The UI route and the agent tool share this one operation.
+ * there, and archives the source. If the source was grouped, it remains in its
+ * previous Workspace's archived list. The UI route and the agent tool share
+ * this one operation.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -499,15 +500,6 @@ export function apply(ctx) {
           throw error
         }
       }
-      let warning = null
-      if (current !== undefined) {
-        try {
-          await current.detachSession(sessionId)
-        } catch (error) {
-          warning = `the original conversation stays in workspace '${current.title}' as an archived member: ${String(error)}`
-          ctx.logger.warn(`session-mover: moved session '${sessionId}' but could not detach it from its old workspace: ${String(error)}`)
-        }
-      }
       return {
         newSessionId: newId,
         sourceSessionId: sessionId,
@@ -516,7 +508,7 @@ export function apply(ctx) {
         previousWorkspaceId: current?.id ?? null,
         previousWorkspaceTitle: current?.title ?? null,
         archivedSource: true,
-        warning,
+        warning: null,
       }
     } finally {
       busy.delete(sessionId)
@@ -1231,7 +1223,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register({
     name: TOOL_NAME,
-    description: 'Move an idle conversation (Session) into another Workspace. Creates a new Session with the source conversation’s complete history in the target Workspace, archives the source, and detaches it from its previous Workspace. Do not call this on the current conversation; it must be idle. Subagent and side conversations are not supported.',
+    description: 'Move an idle conversation (Session) into another Workspace. Creates a new Session with the source conversation’s complete history in the target Workspace and archives the source. A source that was grouped stays in its previous Workspace’s archived list. Do not call this on the current conversation; it must be idle. Subagent and side conversations are not supported.',
     parameters: {
       type: 'object',
       additionalProperties: false,
