@@ -1,6 +1,6 @@
-# 对话工作区工具
+# 工作区工具箱
 
-在 DSH 侧边栏的对话菜单中添加 **迁移到工作区…** 和 **永久删除…**。
+轻量级 DSH 工作区工具箱：在 DSH 侧边栏的对话菜单中添加 **迁移到工作区…** 和 **永久删除…**。
 
 ## 安装
 
@@ -59,7 +59,7 @@
 
 ## English
 
-Adds **Move to workspace…** and **Delete permanently…** to every conversation menu.
+**Workspace toolbox** — adds **Move to workspace…** and **Delete permanently…** to every conversation menu.
 
 ### Installation
 
