@@ -158,9 +158,9 @@ Issues and pull requests are welcome. This plugin directly manipulates local DSH
 
 ## 兼容性 / Compatibility
 
-已在 DSH 0.3.0-rc.2 上验证。插件使用了少数 DSH 内部运行时方式和事件语义（关闭运行中的 Agent、统计暂存上传引用、判断清理空对话）；DSH 升级后可能需要适配。
+已在 DSH 0.3.0-rc.4 上验证（插件 1.1.0）；`engines.dsh` 下界为 0.3.0-rc.2。插件使用了少数 DSH 内部运行时方式和事件语义（关闭运行中的 Agent、统计暂存上传引用、判断清理空对话）；DSH 升级后可能需要适配。
 
-Verified with DSH 0.3.0-rc.2. The plugin uses a few internal DSH runtime behaviors and event semantics (closing live Agents, counting staged upload references, and classifying cleanup candidates), so a DSH upgrade may require maintenance.
+Verified with DSH 0.3.0-rc.4 (plugin 1.1.0); the `engines.dsh` lower bound is 0.3.0-rc.2. The plugin uses a few internal DSH runtime behaviors and event semantics (closing live Agents, counting staged upload references, and classifying cleanup candidates), so a DSH upgrade may require maintenance.
 
 ## License / 许可证
 
